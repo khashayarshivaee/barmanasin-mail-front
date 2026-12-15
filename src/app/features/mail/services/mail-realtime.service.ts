@@ -1,329 +1,83 @@
-import {
-  Injectable,
-  inject,
-} from '@angular/core';
-
+import { DestroyRef, Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import Echo from 'laravel-echo';
-
 import Pusher from 'pusher-js';
+import { Subject, timeout } from 'rxjs';
+import { MailAccountStore } from '../../../core/auth/mail-account.store';
+import { legacyHeaders, legacyToken } from '../../../core/auth/mail-http';
+import { MailFolderBadgeService } from './mail-folder-badge.service';
+import { MailInboxService } from './mail-inbox.service';
 
-import {
-  Subject,
-} from 'rxjs';
-
-import {
-  MailFolderBadgeService,
-} from './mail-folder-badge.service';
-
-
-(window as any).Pusher = Pusher;
-
-
-@Injectable({
-  providedIn: 'root',
-})
+@Injectable({ providedIn: 'root' })
 export class MailRealtimeService {
-
-
   private echo?: Echo<any>;
-
-
-  private readonly badgeService =
-    inject(MailFolderBadgeService);
-
-
-
-  readonly folderUpdated =
-    new Subject<Record<string, any>>();
-
-
-
-  readonly messageReceived =
-    new Subject<void>();
-
-
-
-  connect(
-    userId: number,
-  ): void {
-
-
-    console.log(
-      '[Realtime] connect called',
-      userId,
-    );
-
-
-
-    if (this.echo) {
-
-      console.log(
-        '[Realtime] already connected',
-      );
-
-      return;
-
-    }
-
-
-
-    this.echo =
-      new Echo<any>({
-
-        broadcaster: 'reverb',
-
-        key: 'barmanasin-key',
-
-        wsHost:
-          'mail.barmanasin.com',
-
-        wsPort:
-          80,
-
-        wssPort:
-          443,
-
-        forceTLS:
-          true,
-
-        enabledTransports: [
-          'ws',
-          'wss',
-        ],
-
-        disableStats:
-          true,
-
-
-        authEndpoint:
-          'https://mail.barmanasin.com/broadcasting/auth',
-
-
-        auth: {
-
-          headers: {
-
-            Authorization:
-              `Bearer ${localStorage.getItem('mail_token')}`,
-
-          },
-
-          withCredentials:
-            true,
-
-        },
-
-      });
-
-
-
-    console.log(
-      '[Realtime] Echo created',
-      this.echo,
-    );
-
-
-
-    const pusher =
-      (this.echo.connector as any).pusher;
-
-
-
-    pusher.connection.bind(
-      'state_change',
-      (states: any) => {
-
-        console.log(
-          '[Realtime] state change',
-          states,
-        );
-
-      },
-    );
-
-
-
-    pusher.connection.bind(
-      'connected',
-      () => {
-
-        console.log(
-          '[Realtime] pusher connected',
-        );
-
-      },
-    );
-
-
-
-    const connector =
-      (this.echo.connector as any);
-
-
-
-    if (
-      connector?.pusher?.connection
-    ) {
-
-      connector.pusher.connection.bind(
-        'connected',
-        () => {
-
-          console.log(
-            '[Realtime] websocket connected',
-          );
-
-        },
-      );
-
-
-      connector.pusher.connection.bind(
-        'error',
-        (error: any) => {
-
-          console.error(
-            '[Realtime] websocket error',
-            error,
-          );
-
-        },
-      );
-
-    }
-
-
-
-    const channel =
-      `mailbox.${userId}`;
-
-
-
-    console.log(
-      '[Realtime] subscribing',
-      channel,
-    );
-
-
-
-    const privateChannel =
-      this.echo.private(
-        channel,
-      );
-
-
-
-    privateChannel.subscribed(
-      () => {
-
-        console.log(
-          '[Realtime] subscribed successfully',
-          channel,
-        );
-
-      },
-    );
-
-
-
-    privateChannel.error(
-      (error: any) => {
-
-        console.error(
-          '[Realtime] private channel error',
-          error,
-        );
-
-      },
-    );
-
-
-
-    /**
-     * Folder state changes:
-     *
-     * - read/unread
-     * - star
-     * - move
-     * - folder counters
-     *
-     * Only update badges.
-     */
-    privateChannel.listen(
-      '.folder.updated',
-      (event: any) => {
-
-
-        console.log(
-          '[Mail Folder Updated]',
-          event,
-        );
-
-
-
-        if (event?.folders) {
-
-          this.badgeService.update(
-            event.folders,
-          );
-
-
-
-
-        }
-
-      },
-    );
-
-
-
-    /**
-     * New incoming mail:
-     *
-     * - refresh badge from server
-     * - tell Inbox to reload
-     */
-    privateChannel.listen(
-      '.message.received',
-      (event: any) => {
-
-
-
-
-
-        this.badgeService.load();
-
-
-
-        this.messageReceived.next();
-
-      },
-    );
-
-
-
-    console.log(
-      '[Realtime] private channel registered',
-    );
-
+  private channel = '';
+  private readonly store = inject(MailAccountStore);
+  private readonly origin = this.store.scope();
+  private readonly http = inject(HttpClient);
+  private readonly badge = inject(MailFolderBadgeService);
+  private readonly inbox = inject(MailInboxService);
+  readonly messageReceived = new Subject<void>();
+  readonly folderUpdated = new Subject<Record<string, unknown>>();
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.disconnect());
+    this.store.disposed.pipe(takeUntilDestroyed()).subscribe(() => this.disconnect());
   }
 
-
+  connect(userId: number): void {
+    const v2 = this.store.enabled;
+    const valid = () => !v2 || this.store.current(this.origin);
+    if (!valid() || this.echo) return;
+    this.channel = v2 ? 'mail-account.' + this.origin!.id : 'mailbox.' + userId;
+    const pusher = new Pusher('barmanasin-key', {
+      cluster: 'mt1', wsHost: location.hostname,
+      wsPort: 80, wssPort: 443, forceTLS: true, enabledTransports: ['ws','wss'],
+      channelAuthorization: v2 ? {
+        customHandler: ({socketId,channelName}, done) => {
+          if (!valid() || channelName !== 'private-' + this.channel) return done(new Error('Account changed'), null);
+          this.http.post<{auth: string}>('/api/mail/broadcasting/auth', {
+            socket_id: socketId, channel_name: channelName,
+          }).pipe(timeout(12000)).subscribe({
+            next: data => { if (valid()) done(null, data); },
+            error: () => { if (valid()) done(new Error('Channel unavailable'), null); },
+          });
+        },
+      } : {
+        customHandler: ({socketId,channelName}, done) => {
+          const token = legacyToken();
+          this.http.post<{auth: string}>('/broadcasting/auth', {
+            socket_id: socketId, channel_name: channelName,
+          }, { headers: token ? { Authorization: 'Bearer ' + token } : legacyHeaders() }).pipe(timeout(12000)).subscribe({
+            next: data => done(null, data),
+            error: () => done(new Error('Channel unavailable'), null),
+          });
+        },
+      },
+    });
+    this.echo = new Echo({ broadcaster: 'reverb', key: 'barmanasin-key', client: pusher });
+    const instance = this.echo;
+    const refresh = () => {
+      if (!valid() || this.echo !== instance) return;
+      this.inbox.invalidate();
+      this.badge.load();
+      this.messageReceived.next();
+      if (v2) void this.store.unread();
+    };
+    const channel = instance.private(this.channel);
+    if (v2) channel.subscribed(refresh).listen('.mail.invalidated', refresh);
+    else channel.listen('.message.received', refresh).listen('.folder.updated', (event: any) => {
+      if (this.echo === instance && event.folders) this.badge.update(event.folders);
+    });
+  }
 
   disconnect(): void {
-
-
-    console.log(
-      '[Realtime] disconnect',
-    );
-
-
-
-    this.echo?.disconnect();
-
-
-
+    const echo = this.echo;
     this.echo = undefined;
-
+    if (echo) {
+      echo.leave(this.channel);
+      echo.disconnect();
+    }
   }
-
 }

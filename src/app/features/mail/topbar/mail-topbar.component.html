@@ -65,7 +65,7 @@
       aria-label="Open account options"
       aria-controls="mail-account-panel"
       [attr.aria-expanded]="isAccountOpen()"
-      [disabled]="isLoggingOut()"
+      [disabled]="isLoggingOut() || (store.enabled && store.busy())"
     >
 
   <span class="account-avatar">
@@ -107,7 +107,7 @@
 
       <div
         id="mail-account-panel"
-        class="account-panel"
+        class="account-panel" [class.multiple]="store.enabled"
         [attr.aria-busy]="isLoggingOut()"
       >
 
@@ -127,7 +127,35 @@
 
         </div>
 
+        @if (store.enabled) {
+          <section class="roster" aria-label="Connected accounts">
+            @for (account of store.accounts(); track account.connection_id) {
+              @let active = account.connection_id === store.scope()?.id;
+              <button type="button" class="roster-row" [class.active]="active" [disabled]="store.busy()"
+                [attr.aria-current]="active ? 'true' : null"
+                (click)="managing() ? remove(account) : choose(account.connection_id)">
+                <span class="portrait">{{ account.name.slice(0, 1).toUpperCase() }}
+                  @if (account.avatar_url) { <img [src]="account.avatar_url" alt="" (error)="$any($event.target).hidden = true"> }
+                </span>
+                <span class="identity"><strong>{{ account.name }}</strong><small>{{ account.mailbox_address }}</small></span>
+                @if (managing()) { <span class="remove">Disconnect</span> }
+                @else {
+                  <span class="count" [attr.aria-label]="(store.counts()[account.connection_id] ?? 'Unknown') + ' unread'">{{ store.counts()[account.connection_id] ?? '–' }}</span>
+                  @if (active) { <span aria-label="Active account">✓</span> }
+                }
+              </button>
+            }
+          </section>
+        }
         <div class="account-panel__actions">
+          @if (store.enabled) {
+            <button type="button" class="account-panel__item" (click)="add()" [disabled]="store.busy() || store.accounts().length >= 5">
+              {{ store.accounts().length >= 5 ? 'Account limit reached (5)' : '+ Add another account' }}
+            </button>
+            <button type="button" class="account-panel__item" (click)="managing.set(!managing())" [attr.aria-pressed]="managing()">
+              {{ managing() ? 'Done' : 'Manage connected accounts' }}
+            </button>
+          }
 
           @if (!isLoggingOut()) {
             <a
@@ -144,7 +172,7 @@
           <button
             type="button"
             class="account-panel__item account-panel__item--logout"
-            [disabled]="isLoggingOut()"
+            [disabled]="isLoggingOut() || (store.enabled && store.busy())"
             (click)="logout()"
           >
 
@@ -154,7 +182,7 @@
             ></ion-icon>
 
             <span>
-            {{ isLoggingOut() ? 'Logging out...' : 'Log out' }}
+            {{ store.enabled ? 'Sign out of all accounts on this device' : (isLoggingOut() ? 'Logging out…' : 'Log out') }}
           </span>
 
           </button>

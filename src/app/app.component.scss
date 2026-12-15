@@ -1,0 +1,7 @@
+.session-feedback {
+  position: fixed; bottom: calc(20px + env(safe-area-inset-bottom)); left: 50%;
+  transform: translateX(-50%); width: min(94vw, 460px); display: flex;
+  align-items: center; justify-content: space-between; gap: 12px; z-index: 999;
+  border-radius: 12px; padding: 8px 8px 8px 16px; background: #343b30; color: white; font-size: 13px;
+  button { color: inherit; background: transparent; padding: 14px; font-size: 18px; }
+}

@@ -1,3 +1,6 @@
+import { ModalController, AlertController } from '@ionic/angular';
+import { MailAccountStore, Account, mailError } from '../../../core/auth/mail-account.store';
+import { MailAddAccountComponent } from '../add-account/mail-add-account.component';
 import {
   Component,
   DestroyRef, effect,
@@ -74,6 +77,60 @@ export class MailTopbarComponent {
   readonly logoutError = signal('');
 
 
+  readonly store = inject(MailAccountStore);
+  readonly accountChange = output<() => Promise<void>>();
+  readonly managing = signal(false);
+  private readonly modal = inject(ModalController);
+  private readonly alerts = inject(AlertController);
+  private readonly origin = this.store.scope();
+
+  choose(id: string): void {
+    this.isAccountOpen.set(false);
+    if (id === this.origin?.id || !this.store.current(this.origin)) return;
+    this.accountChange.emit(async () => { await this.store.select(id); });
+  }
+
+  async add(): Promise<void> {
+    this.isAccountOpen.set(false);
+    const dialog = await this.modal.create({
+      component: MailAddAccountComponent, cssClass: 'mail-add-account',
+      backdropDismiss: false, htmlAttributes: { 'aria-label': 'Add another account' },
+    });
+    if (!this.store.current(this.origin)) { dialog.remove(); return; }
+    await dialog.present();
+    if (!this.store.current(this.origin)) { await dialog.dismiss(); return; }
+    const result = await dialog.onDidDismiss<string>();
+    if (!this.store.current(this.origin)) return;
+    this.elementRef.nativeElement.querySelector<HTMLButtonElement>('.account-button')?.focus();
+    if (result.data) this.choose(result.data);
+  }
+
+  async remove(account?: Account): Promise<void> {
+    this.isAccountOpen.set(false);
+    const dialog = await this.alerts.create({
+      header: account ? 'Disconnect account?' : 'Sign out of all accounts?',
+      message: account ? 'Remove ' + account.mailbox_address + ' from this browser only?' :
+        'This signs out every connected account in this browser. Other devices stay signed in.',
+      buttons: [{ text: 'Cancel', role: 'cancel' }, { text: account ? 'Disconnect' : 'Sign out', role: 'confirm' }],
+    });
+    if (!this.store.current(this.origin)) { dialog.remove(); return; }
+    await dialog.present();
+    const {role} = await dialog.onDidDismiss();
+    if (role !== 'confirm' || !this.store.current(this.origin)) return;
+    const action = async () => {
+      if (!this.store.current(this.origin)) return;
+      try {
+        await this.store.mutate(account ? 'disconnect' : 'logout', undefined, account?.connection_id);
+        if (this.store.current(this.origin)) this.isAccountOpen.set(true);
+      } catch (e) {
+        this.logoutError.set(mailError(e));
+        this.isAccountOpen.set(true);
+      }
+    };
+    if (!account || account.connection_id === this.origin.id) this.accountChange.emit(action);
+    else await action();
+  }
+
   constructor() {
     addIcons({
       chevronDownOutline,
@@ -109,6 +166,8 @@ export class MailTopbarComponent {
     this.isAccountOpen.set(opening);
 
     if (opening) {
+      this.managing.set(false);
+      if (this.store.enabled) void this.store.unread();
       this.logoutError.set('');
       this.accountClick.emit();
     }
@@ -156,6 +215,7 @@ export class MailTopbarComponent {
 
 
   logout(): void {
+    if (this.store.enabled) { void this.remove(); return; }
     if (this.isLoggingOut()) {
       return;
     }

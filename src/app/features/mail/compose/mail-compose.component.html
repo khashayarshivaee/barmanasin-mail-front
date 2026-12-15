@@ -38,7 +38,7 @@
         type="button"
         class="compose__save-draft"
         (click)="onSaveDraft()"
-        [disabled]="
+        [disabled]="deliveryLocked() ||
           isSending() ||
           isSavingDraft() ||
           isDeletingDraft()
@@ -56,7 +56,7 @@
         type="button"
         class="compose__discard"
         (click)="onDiscard()"
-        [disabled]="
+        [disabled]="deliveryLocked() ||
           isSending() ||
           isSavingDraft() ||
           isDeletingDraft()
@@ -480,7 +480,7 @@
         type="submit"
         class="compose__send"
         [disabled]="
-          isSending() ||
+          deliveryLocked() || isSending() ||
           isSavingDraft() ||
           isDeletingDraft()
         "

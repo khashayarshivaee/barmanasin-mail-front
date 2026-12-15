@@ -729,3 +729,9 @@
 .login-submit[disabled] {
   opacity: 0.72;
 }
+.choose-account {
+  display: grid; gap: 5px; text-align: left; width: 100%; padding: 18px;
+  margin-top: 12px; color: #343b30; background: #f8f7f2; border: 1px solid #343b302b;
+  overflow-wrap: anywhere;
+  &:focus-visible, &:hover { outline: 2px solid #485e41; }
+}

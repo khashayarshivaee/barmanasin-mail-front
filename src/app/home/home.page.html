@@ -42,7 +42,8 @@
       mail-topbar
       [userName]="currentUser()?.name ?? ''"
       [mailboxAddress]="currentUser()?.mailbox_address ?? ''"
-      [avatarUrl]="currentUser()?.avatar_url ?? null"
+      [avatarUrl]="store.enabled ? (store.user()?.avatar_url ?? null) : (currentUser()?.avatar_url ?? null)"
+      (accountChange)="changeAccount($event)"
       (searchClick)="openSearch()"
     ></app-mail-topbar>
 
@@ -57,11 +58,12 @@
       <app-mail-compose
         mail-content
         [isSending]="isSending()"
+        [deliveryLocked]="deliveryLocked()"
         [sendStatus]="sendStatus()"
         [editDraft]="editDraft()"
         [replyDraft]="replyDraft()"
         (discard)="closeCompose()"
-        (draftSaved)="onDraftSaved()"
+        (draftSaved)="onDraftSaved($event)"
         (sendRequested)="sendMail($event)"
         (closeRequested)="closeCompose()"
       ></app-mail-compose>

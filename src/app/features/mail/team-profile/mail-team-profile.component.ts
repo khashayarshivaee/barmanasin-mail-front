@@ -371,6 +371,7 @@ export class MailTeamProfileComponent
             response.message,
           );
 
+          this.form.markAsPristine();
           this.isSaving.set(false);
 
         },

@@ -1,3 +1,6 @@
+import { MailAccountStore } from '../../core/auth/mail-account.store';
+import { environment } from '../../../environments/environment';
+import { scopedClient } from '../../core/auth/mail-http';
 import {
   Component,
   DestroyRef,
@@ -35,6 +38,7 @@ import {
 
 
 @Component({
+  providers: environment.mailV2 ? [scopedClient, MailAuthService] : [],
   selector: 'app-mail-settings',
   standalone: true,
   templateUrl: './settings.page.html',
@@ -45,6 +49,7 @@ import {
   ],
 })
 export class SettingsPage implements OnInit, OnDestroy {
+  private readonly store = inject(MailAccountStore);
   private readonly authService =
     inject(MailAuthService);
 
@@ -203,6 +208,7 @@ export class SettingsPage implements OnInit, OnDestroy {
       )
       .subscribe({
         next: (response) => {
+          this.store.updateAvatar(response.avatar_url);
           this.user.update(
             user => user
               ? {
@@ -252,6 +258,7 @@ export class SettingsPage implements OnInit, OnDestroy {
       )
       .subscribe({
         next: () => {
+          this.store.updateAvatar(null);
           this.user.update(
             user => user
               ? {
@@ -333,7 +340,7 @@ export class SettingsPage implements OnInit, OnDestroy {
     fallback: string,
   ): void {
     if (error instanceof HttpErrorResponse) {
-      if (error.status === 401) {
+      if (!environment.mailV2 && error.status === 401) {
         window.location.replace('/');
         return;
       }

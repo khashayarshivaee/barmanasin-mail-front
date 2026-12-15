@@ -1,3 +1,5 @@
+import { environment } from '../../../../environments/environment';
+import { scopedClient } from '../../../core/auth/mail-http';
 import {
   Component,
   DestroyRef,
@@ -42,6 +44,7 @@ import {
 
 
 @Component({
+  providers: environment.mailV2 ? [scopedClient, MailInboxService] : [],
   selector: 'app-mail-search-modal',
   standalone: true,
   imports: [

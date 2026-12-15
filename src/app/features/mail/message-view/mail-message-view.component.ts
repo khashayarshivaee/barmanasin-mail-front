@@ -1,3 +1,5 @@
+import { DestroyRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   Component,
   effect,
@@ -148,7 +150,12 @@ export class MailMessageViewComponent
   }
 
 
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly downloads = new Set<string>();
+
   ngOnDestroy(): void {
+    this.downloads.forEach(url => URL.revokeObjectURL(url));
+    this.downloads.clear();
     this.releasePreviewUrls();
   }
 
@@ -458,6 +465,7 @@ export class MailMessageViewComponent
         attachment.part,
         message.mailbox,
       )
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (blob) => {
           const url =
@@ -465,6 +473,7 @@ export class MailMessageViewComponent
               blob,
             );
 
+          this.downloads.add(url);
           const link =
             document.createElement(
               'a',
@@ -487,9 +496,7 @@ export class MailMessageViewComponent
 
           window.setTimeout(
             () => {
-              URL.revokeObjectURL(
-                url,
-              );
+              if (this.downloads.delete(url)) URL.revokeObjectURL(url);
             },
             1000,
           );
@@ -544,6 +551,7 @@ export class MailMessageViewComponent
         attachment.part,
         message.mailbox,
       )
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (blob) => {
           const url =

@@ -1,5 +1,6 @@
+import { MailAccountStore, mailError } from '../../core/auth/mail-account.store';
 import {
-  Component,
+  Component, OnInit,
   inject,
   signal,
 } from '@angular/core';
@@ -59,7 +60,7 @@ import {
     IonIcon,
   ],
 })
-export class LoginPage {
+export class LoginPage implements OnInit {
 
 
   private readonly auth =
@@ -96,6 +97,28 @@ export class LoginPage {
 
 
 
+
+  readonly store = inject(MailAccountStore);
+
+  ngOnInit(): void {
+    if (!this.store.enabled) return;
+    void this.store.start().then(() => {
+      if (this.store.scope()) void this.router.navigateByUrl('/home', { replaceUrl: true });
+    });
+  }
+
+  async choose(id: string): Promise<void> {
+    if (await this.store.select(id)) await this.router.navigateByUrl('/home', { replaceUrl: true });
+  }
+
+  private async signIn(email: string): Promise<void> {
+    try {
+      await this.store.start();
+      const id = await this.store.mutate('login', { email, password: this.password });
+      if (id) await this.choose(id);
+    } catch (e) { this.errorMessage.set(mailError(e)); }
+    finally { this.password = ''; this.isSubmitting.set(false); }
+  }
 
   constructor() {
 
@@ -185,6 +208,10 @@ export class LoginPage {
 
 
 
+    if (this.store.enabled) {
+      void this.signIn(email);
+      return;
+    }
     this.auth
       .login(
         email,

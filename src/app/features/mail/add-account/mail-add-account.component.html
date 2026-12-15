@@ -1,0 +1,29 @@
+<section aria-labelledby="connect-title">
+  <header><span>BARMANASIN MAIL</span>
+    <button class="close" type="button" aria-label="Close" [disabled]="pending()" (click)="close()">×</button>
+  </header>
+  @if (connected(); as account) {
+    <h2 id="connect-title" role="status">Account connected</h2>
+    <p>{{ account.mailbox_address }} is ready to use.</p>
+    <button class="primary" type="button" (click)="close(account.connection_id)">Switch to this account</button>
+    <button class="secondary" type="button" (click)="close()">Stay in my current account</button>
+  } @else {
+    <h2 id="connect-title">Add another account</h2>
+    <p>Anyone using this browser profile can open all connected accounts while you’re signed in. Only connect accounts on a trusted device.</p>
+    <form #form="ngForm" (ngSubmit)="connect()">
+      <label>Email address
+        <input type="email" name="email" required email autocomplete="username" autocapitalize="none"
+          [(ngModel)]="email" [disabled]="pending()" #address="ngModel" placeholder="name@barmanasin.com">
+      </label>
+      @if (address.touched && address.invalid) { <small role="alert">Enter a valid email address.</small> }
+      <label>Password
+        <input type="password" name="password" autocomplete="current-password" required
+          [(ngModel)]="password" [disabled]="pending()">
+      </label>
+      @if (error()) { <small role="alert">{{ error() }}</small> }
+      <button class="primary" type="submit" [disabled]="!form.valid || pending()" aria-live="polite">
+        {{ pending() ? 'Connecting…' : 'Connect account' }}
+      </button>
+    </form>
+  }
+</section>

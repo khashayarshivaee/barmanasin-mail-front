@@ -1,3 +1,4 @@
+import { environment } from '../environments/environment';
 import {
   Routes,
 } from '@angular/router';
@@ -18,7 +19,9 @@ export const routes: Routes = [
   {
     path: 'home',
     canActivate: [mailAuthGuard],
-    loadComponent: () =>
+    loadComponent: environment.mailV2
+      ? () => import('./core/auth/mail-boundary.component').then(m => m.MailBoundaryComponent)
+      : () =>
       import('./home/home.page')
         .then(m => m.HomePage),
   },
@@ -26,7 +29,9 @@ export const routes: Routes = [
   {
     path: 'settings',
     canActivate: [mailAuthGuard],
-    loadComponent: () =>
+    loadComponent: environment.mailV2
+      ? () => import('./core/auth/mail-boundary.component').then(m => m.MailBoundaryComponent)
+      : () =>
       import('./pages/settings/settings.page')
         .then(m => m.SettingsPage),
   },

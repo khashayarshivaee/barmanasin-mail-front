@@ -1,3 +1,5 @@
+import { environment } from '../../../../environments/environment';
+import { scopedClient } from '../../../core/auth/mail-http';
 import {
   Component,
   inject,
@@ -27,6 +29,7 @@ import {
 
 
 @Component({
+  providers: environment.mailV2 ? [scopedClient, MailAuthService] : [],
   selector: 'app-mail-welcome',
   standalone: true,
   templateUrl: './mail-welcome.component.html',

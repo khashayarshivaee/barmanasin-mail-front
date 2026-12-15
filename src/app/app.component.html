@@ -1,3 +1,12 @@
 <ion-app>
   <ion-router-outlet></ion-router-outlet>
+  @if (store && (store.paused() || store.switching())) {
+    <div class="mail-lock" role="status">Verifying account…</div>
+  }
+  @if (store && store.scope() && store.notice()) {
+    <div class="session-feedback" role="status">
+      {{ store.notice() }}
+      <button type="button" aria-label="Dismiss" (click)="store.notice.set('')">×</button>
+    </div>
+  }
 </ion-app>

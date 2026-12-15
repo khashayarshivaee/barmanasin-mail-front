@@ -83,6 +83,16 @@
 
       <div class="login-panel__inner">
 
+        @if (store.enabled && store.notice()) { <p class="login-error" role="alert">{{ store.notice() }}</p> }
+        @if (store.enabled && !store.ready()) { <p role="status">Checking your session…</p> }
+        @else if (store.enabled && store.accounts().length) {
+          <h2>Choose an account</h2>
+          @for (account of store.accounts(); track account.connection_id) {
+            <button type="button" class="choose-account" (click)="choose(account.connection_id)" [disabled]="store.busy()">
+              <strong>{{ account.name }}</strong><small>{{ account.mailbox_address }}</small>
+            </button>
+          }
+        } @else {
         <div class="login-panel__header">
 
           <span class="login-panel__index">
@@ -244,6 +254,7 @@
           </ion-button>
 
         </form>
+        }
 
 
         <!-- =================================================

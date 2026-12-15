@@ -153,7 +153,7 @@ export class MailComposeComponent implements OnDestroy {
     output<MailComposeDraft>();
 
   readonly draftSaved =
-    output<void>();
+    output<boolean>();
 
   readonly closeRequested =
     output<void>();
@@ -1036,7 +1036,19 @@ export class MailComposeComponent implements OnDestroy {
   }
 
 
+  readonly deliveryLocked = input(false);
+
+  hasChanges(): boolean {
+    return this.form.dirty || this.attachments().length > 0 ||
+      !!this.replyDraft() || !!this.editDraft() || Object.values(this.form.getRawValue()).some(v => !!v.trim());
+  }
+
   onSaveDraft(): void {
+    if (this.deliveryLocked()) return;
+    if (this.attachments().some(file => file.status === 'failed')) {
+      this.draftStatus.set('Remove or reattach failed uploads before saving.');
+      return;
+    }
 
     if (
       this.isSending()
@@ -1094,7 +1106,7 @@ export class MailComposeComponent implements OnDestroy {
         ||
         value.body.trim()
         ||
-        attachmentIds.length
+        attachmentIds.length || this.existingAttachments().length
       );
 
 
@@ -1165,7 +1177,7 @@ export class MailComposeComponent implements OnDestroy {
 
     request.subscribe({
 
-        next: () => {
+        next: (result) => {
 
           this.isSavingDraft.set(
             false,
@@ -1196,7 +1208,8 @@ export class MailComposeComponent implements OnDestroy {
           );
 
 
-          this.draftSaved.emit();
+          const retained = (result as { original_removed?: boolean })?.original_removed === false;
+          this.draftSaved.emit(retained);
 
         },
 
@@ -1213,7 +1226,8 @@ export class MailComposeComponent implements OnDestroy {
           );
 
           this.draftStatus.set(
-            'Unable to save draft.',
+            error.status === 422 ? 'Check the draft and reattach any expired or unavailable files.'
+              : 'Unable to confirm the save. Check Drafts before trying again.',
           );
 
         },
@@ -1369,6 +1383,11 @@ export class MailComposeComponent implements OnDestroy {
 
 
   onSend(): void {
+    if (this.deliveryLocked()) return;
+    if (this.attachments().some(file => file.status === 'failed')) {
+      this.draftStatus.set('Remove or reattach failed uploads before sending.');
+      return;
+    }
 
     if (
       this.isSending()

@@ -1,3 +1,4 @@
+import { legacySession, legacyToken } from './mail-http';
 import {
   inject,
   Injectable,
@@ -33,7 +34,7 @@ export interface MailUser {
 export interface MailLoginResponse {
   message: string;
   user: MailUser;
-  token: string;
+  session_id: string;
 }
 
 
@@ -84,9 +85,7 @@ export class MailAuthService {
 
   private getToken(): string | null {
 
-    return localStorage.getItem(
-      'mail_token',
-    );
+    return legacyToken();
 
   }
 
@@ -135,10 +134,8 @@ export class MailAuthService {
 
               tap(response => {
 
-                localStorage.setItem(
-                  'mail_token',
-                  response.token,
-                );
+                if (!response.session_id) throw new Error('Legacy cookie support is required.');
+                legacySession(response.session_id);
 
               }),
 
@@ -353,9 +350,7 @@ export class MailAuthService {
 
         tap(() => {
 
-          localStorage.removeItem(
-            'mail_token',
-          );
+          legacySession(null);
 
         }),
 
